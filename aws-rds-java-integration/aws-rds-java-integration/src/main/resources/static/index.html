@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AWS RDS Student Manager</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: Arial, sans-serif; background: #f3f6fb; color: #172033; }
+    header { background: #142b4a; color: white; padding: 24px max(20px, calc((100% - 1000px)/2)); }
+    header h1 { margin: 0 0 6px; font-size: 25px; }
+    header p { margin: 0; color: #d4dfef; }
+    main { max-width: 1000px; margin: 28px auto; padding: 0 18px; }
+    .panel { background: white; border-radius: 12px; padding: 22px; margin-bottom: 20px; box-shadow: 0 3px 14px #152b4a12; }
+    h2 { margin-top: 0; font-size: 19px; }
+    form { display: grid; grid-template-columns: repeat(3, 1fr) auto; gap: 10px; }
+    input { min-width: 0; padding: 12px; border: 1px solid #cbd5e1; border-radius: 7px; font-size: 14px; }
+    button { border: 0; border-radius: 7px; padding: 11px 15px; background: #1769aa; color: white; cursor: pointer; font-weight: 600; }
+    button:hover { filter: brightness(.92); }
+    button.delete { background: #c0392b; padding: 8px 11px; }
+    #message { min-height: 20px; margin: 12px 0 0; color: #1769aa; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; min-width: 520px; }
+    th, td { text-align: left; padding: 12px 10px; border-bottom: 1px solid #e6ebf2; }
+    th { color: #526176; font-size: 13px; }
+    @media (max-width: 700px) { form { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+<header>
+  <h1>Student Management</h1>
+  <p>Java Spring Boot + Maven + AWS RDS MySQL</p>
+</header>
+<main>
+  <section class="panel">
+    <h2>Add a student</h2>
+    <form id="studentForm">
+      <input id="name" placeholder="Student name" required>
+      <input id="email" type="email" placeholder="Email address" required>
+      <input id="course" placeholder="Course" required>
+      <button type="submit">Save student</button>
+    </form>
+    <p id="message" role="status"></p>
+  </section>
+  <section class="panel">
+    <h2>Students stored in the database</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>ID</th><th>Name</th><th>Email</th><th>Course</th><th>Action</th></tr></thead>
+        <tbody id="studentRows"><tr><td colspan="5">Loading...</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+<script>
+  const API = "/api/students";
+  const rows = document.getElementById("studentRows");
+  const message = document.getElementById("message");
+
+  async function loadStudents() {
+    try {
+      const response = await fetch(API);
+      if (!response.ok) throw new Error("API returned HTTP " + response.status);
+      const students = await response.json();
+      rows.innerHTML = "";
+      if (students.length === 0) {
+        rows.innerHTML = '<tr><td colspan="5">No students yet. Add the first student above.</td></tr>';
+        return;
+      }
+      students.forEach(student => {
+        const tr = document.createElement("tr");
+        [student.id, student.name, student.email, student.course].forEach(value => {
+          const td = document.createElement("td");
+          td.textContent = value;
+          tr.appendChild(td);
+        });
+        const action = document.createElement("td");
+        const del = document.createElement("button");
+        del.textContent = "Delete";
+        del.className = "delete";
+        del.onclick = () => deleteStudent(student.id);
+        action.appendChild(del);
+        tr.appendChild(action);
+        rows.appendChild(tr);
+      });
+    } catch (error) {
+      rows.innerHTML = '<tr><td colspan="5">Could not load students. Check the application and database connection.</td></tr>';
+      message.textContent = error.message;
+    }
+  }
+
+  document.getElementById("studentForm").addEventListener("submit", async event => {
+    event.preventDefault();
+    const student = {
+      name: document.getElementById("name").value.trim(),
+      email: document.getElementById("email").value.trim(),
+      course: document.getElementById("course").value.trim()
+    };
+    try {
+      const response = await fetch(API, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(student)
+      });
+      if (!response.ok) {
+        const body = await response.text();
+        throw new Error(body || "Could not save student (HTTP " + response.status + ")");
+      }
+      event.target.reset();
+      message.textContent = "Student saved successfully.";
+      await loadStudents();
+    } catch (error) {
+      message.textContent = "Save failed: " + error.message;
+    }
+  });
+
+  async function deleteStudent(id) {
+    if (!confirm("Delete student #" + id + "?")) return;
+    try {
+      const response = await fetch(API + "/" + id, { method: "DELETE" });
+      if (!response.ok) throw new Error("Delete failed (HTTP " + response.status + ")");
+      message.textContent = "Student deleted.";
+      await loadStudents();
+    } catch (error) {
+      message.textContent = error.message;
+    }
+  }
+
+  loadStudents();
+</script>
+</body>
+</html>
